@@ -152,6 +152,40 @@ internal fun runOutputGuard(
         }
     }
 
+    // ── YELLOW: wielka litera + słowo NIEROZPOZNANE przez Morfologik ─────────
+    // Warstwa 3 planu nazwisk (08.07, Paweł): nie da się wymienić WSZYSTKICH rzadkich
+    // polskich nazwisk (rejestr PESEL/GUS ma >800k pozycji, fizycznie niepraktyczne na
+    // urządzeniu) — słownik (surnames_top1000.json, ~39k) i rdzeń+sufiks (NameEngine)
+    // łapią większość, ale nie wszystko. Ten Guard to ostatnia siatka: capitalized słowo
+    // którego Morfologik W OGÓLE nie zna (brak jakiegokolwiek taga) — nie jest to zwykłe
+    // polskie słowo, więc prawdopodobnie nazwa własna (nazwisko, rzadziej firma/marka).
+    // Świadomie SZEROKO — Guard tylko ostrzega, nie maskuje (ta sama zasada co
+    // MIASTO_NIEZAMASKOWANE wyżej). Nie duplikuje: pomija słowa już będące miastem/ulicą
+    // (mają własną regułę) i linie z już istniejącym tokenem OSOBA_NNN.
+    run {
+        val osobaTokenRe = Regex("""\bOSOBA_\d{3}\b""")
+        val candidateRe = Regex(
+            """$WORD_START_UNICODE([A-ZŁŚŹĆŃĄĘÓŻ][a-ząćęłńóśźż]{3,})$WORD_END_UNICODE"""
+        )
+        candidateRe.findAll(pseudonymizedText).forEach { m ->
+            val word = m.groupValues[1]
+            val lower = word.lowercase()
+            if (lower in NAMES_GUARD_CITY_SKIP) return@forEach
+            if (LookupTables.initialized) {
+                if (LookupTables.cityForms.contains(lower)) return@forEach
+                if (LookupTables.streetForms.contains(lower)) return@forEach
+                if (LookupTables.namesForms.contains(lower)) return@forEach
+                if (LookupTables.surnamesForms.contains(lower)) return@forEach
+            }
+            if (MorfologikHelper.tags(word).isNotEmpty()) return@forEach  // znane słowo — nie flaguj
+            val lineStart = pseudonymizedText.lastIndexOf('\n', m.range.first).let { if (it < 0) 0 else it + 1 }
+            val lineEnd = pseudonymizedText.indexOf('\n', m.range.last).let { if (it < 0) pseudonymizedText.length else it }
+            val line = pseudonymizedText.substring(lineStart, lineEnd)
+            if (osobaTokenRe.containsMatchIn(line)) return@forEach
+            hits += GuardHit("NAZWISKO_NIEROZPOZNANE", "YELLOW", word, m.range.first, m.range.first + word.length)
+        }
+    }
+
     // ── YELLOW bezwarunkowe (kontekst wbudowany w regex) ─────────────────────
     val yellowPatterns = listOf(
         // PESEL — silnik z S5 waliduje sumę kontrolną; co zostaje w tekście to albo błędna suma

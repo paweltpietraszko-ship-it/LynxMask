@@ -271,6 +271,45 @@ class PseudonymEngineTest {
             r.pseudonymizedText.contains("500 złotych"))
     }
 
+    // Warstwa 2 nazwisk (08.07, pomysł Pawła — rdzeń+sufiks): nazwisko SPOZA słownika
+    // surnamesForms, ale zbudowane z potwierdzonego rdzenia + znanego sufiksu, powinno
+    // i tak zostać zamaskowane.
+    @Test fun `nazwisko spoza slownika ale ze znanym rdzeniem i sufiksem jest maskowane`() {
+        LookupTables.resetForTesting()
+        LookupTables.initializeForTesting(
+            surnameRoots = setOf("pietr", "kowal"),
+            surnameSuffixes = setOf("ski", "ska", "aszko")
+        )
+        try {
+            // "Pietraszko" = rdzeń "pietr" + sufiks "aszko" -- NIE jest w domyślnym
+            // słowniku nazwisk (kowalski/nowak/malinowski/wiśniewski/szymański).
+            val r = pseudonymize("Pan Pietraszko złożył wniosek.")
+            assertTrue("'Pietraszko' powinno być zamaskowane jako OSOBA mimo braku w słowniku: ${r.pseudonymizedText}",
+                r.tokenMap.values.any { it.contains("Pietraszko") })
+        } finally {
+            LookupTables.resetForTesting()
+            LookupTables.initializeForTesting()
+        }
+    }
+
+    @Test fun `slowo ze znanym sufiksem ale bez potwierdzonego rdzenia nie jest maskowane`() {
+        LookupTables.resetForTesting()
+        LookupTables.initializeForTesting(
+            surnameRoots = setOf("pietr"),
+            surnameSuffixes = setOf("ski", "ska")
+        )
+        try {
+            // "Warszawski" -- rdzeń "warszaw" NIE jest na liście potwierdzonych rdzeni
+            // w tym teście -- reguła 3a (rdzeń+sufiks) nie powinna go dotknąć.
+            val r = pseudonymize("To był mecz warszawski, nic więcej.")
+            assertFalse("'warszawski' nie powinno stać się tokenem OSOBA bez potwierdzonego rdzenia",
+                r.tokenMap.values.any { it.contains("warszawski", ignoreCase = true) })
+        } finally {
+            LookupTables.resetForTesting()
+            LookupTables.initializeForTesting()
+        }
+    }
+
     // BUG-DATA-UR-ZJADA-PESEL-FIX (08.07, znaleziony w benchmarku po fixach — pre-existing,
     // nie regres tej sesji): data urodzenia z OCR-spacja w środku ("08. 07.1985") zjadała
     // dodatkowo słowo "PESEL", zabierając kotwicę prawdziwemu numerowi PESEL zaraz po nim.

@@ -372,4 +372,34 @@ class OutputGuardRedesignFpTpTest {
         // regresja wiodącego \b — "Łódź" jako pierwsze słowo zdania
         assertTrue(hasLabel(yellow(guard("Łódź to duże miasto.")), "MIASTO_NIEZAMASKOWANE"))
     }
+
+    // ════════════════════════════════════════════════════════════════════════
+    // YELLOW: NAZWISKO_NIEROZPOZNANE (08.07, Warstwa 3 planu nazwisk) — wielka
+    // litera + słowo którego Morfologik w ogóle nie zna = potencjalne nazwisko
+    // spoza słownika i rdzeń+sufiks. Ostatnia siatka, tylko ostrzeżenie.
+    // ════════════════════════════════════════════════════════════════════════
+
+    @Test fun nierozpoznaneSlowoZWielkaLiteraFlagged() {
+        // "Ablamowski" -- zweryfikowane 08.07 (walidacja PoliMorf): nierozpoznane przez
+        // Morfologik, nie ma go w rejestrze PESEL/GUS jako realne nazwisko.
+        assertTrue(hasLabel(yellow(guard("Sprawę prowadzi Ablamowski z kancelarii.")), "NAZWISKO_NIEROZPOZNANE"))
+    }
+
+    @Test fun zwykleSlowoZWielkaLiteraNaPoczatkuZdanaNieFlagowane() {
+        // "Wczoraj" -- pospolity przysłówek, Morfologik go zna -- nie powinien
+        // zostać oznaczony jako potencjalne nazwisko tylko dlatego że zaczyna zdanie.
+        assertFalse(hasLabel(yellow(guard("Wczoraj było zimno w całym kraju.")), "NAZWISKO_NIEROZPOZNANE"))
+    }
+
+    @Test fun znaneNazwiskoZDomyslnegoSlownikaNieFlagowanePodwojnie() {
+        // "Kowalski" jest już w domyślnym słowniku testowym (@Before) -- reguła Guard
+        // nie powinna go dodatkowo flagować (nie duplikuje pracy silnika/NameEngine).
+        assertFalse(hasLabel(yellow(guard("Dokument podpisał Kowalski osobiście.")), "NAZWISKO_NIEROZPOZNANE"))
+    }
+
+    @Test fun nierozpoznaneSlowoWLiniiZIstniejacymTokenemOsobaNieFlagowanePonownie() {
+        val hits = guard("Zleceniobiorca: OSOBA_001, świadek: Ablamowski.")
+        assertFalse("Linia z już istniejącym tokenem OSOBA_NNN nie powinna dostać dodatkowego ostrzeżenia",
+            hasLabel(yellow(hits), "NAZWISKO_NIEROZPOZNANE"))
+    }
 }

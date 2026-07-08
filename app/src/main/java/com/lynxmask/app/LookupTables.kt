@@ -9,7 +9,17 @@ import org.json.JSONObject
  *
  * Ładuje z app/src/main/assets/:
  *   names_inflected.json    — odmienione formy imion (Morfeusz2)
- *   surnames_top1000.json   — top 1000 nazwisk + formy żeńskie generowane programowo
+ *   surnames_top1000.json   — nazwa historyczna (pierwotnie top 1000), od 08.07.2026
+ *                             rozszerzone do WSZYSTKICH nazwisk z rejestru PESEL/GUS
+ *                             z licznikiem >=100 osób (~39k) + formy żeńskie -ski/-cki/-dzki
+ *                             generowane programowo. generate_surnames_full.py.
+ *   surname_roots.json      — rdzenie nazwisk (>=5 znaków, potwierdzone w >=3 realnych
+ *                             nazwiskach z rejestru) do heurystyki rdzeń+sufiks
+ *                             (Warstwa 3, NameEngine — łapie NOWE kombinacje spoza słownika,
+ *                             nawet nazwiska nigdzie niekatalogowane). Zwalidowane na
+ *                             PoliMorf/Morfologik 08.07.2026 — patrz memory Claude.
+ *   surname_suffixes.json   — znane polskie sufiksy nazwiskotwórcze (ski/cki/dzki/owicz/
+ *                             czyk/ak/uk itd.) używane razem z surname_roots.json.
  *   street_names.json       — top 8000 nazw ulic z GUS TERYT (bez prefiksu ul./al.)
  *
  * Każdy set jest automatycznie rozszerzany o wersje bez diakrytyk —
@@ -35,6 +45,8 @@ object LookupTables {
     private var _cityForms: Set<String> = emptySet()
     private var _medForms: Set<String> = emptySet()
     private var _citySurnameOverlap: Set<String> = emptySet()
+    private var _surnameRoots: Set<String> = emptySet()
+    private var _surnameSuffixes: Set<String> = emptySet()
     private var _initialized = false
 
     val initialized: Boolean get() = _initialized
@@ -43,6 +55,9 @@ object LookupTables {
     val streetForms: Set<String> get() = _streetForms
     val cityForms: Set<String> get() = _cityForms
     val medForms: Set<String> get() = _medForms
+    // Warstwa 2 (rdzeń+sufiks, 08.07): patrz NameEngine.applySurnameRootSuffix.
+    val surnameRoots: Set<String> get() = _surnameRoots
+    val surnameSuffixes: Set<String> get() = _surnameSuffixes
 
     // BUG-GORA-OSOBA-FIX (04.07): słowa będące jednocześnie drugim członem dwuwyrazowej
     // nazwy miejscowości (np. "Góra" w "Zielona Góra"/"Jelenia Góra") i nazwiskiem z
@@ -63,6 +78,8 @@ object LookupTables {
         }
         val med = loadFlatListFromAsset(context, "medical_facilities.json")
         val overlap = loadFlatListFromAsset(context, "city_surname_overlap.json")
+        val roots = loadFlatListFromAsset(context, "surname_roots.json")
+        val suffixes = loadFlatListFromAsset(context, "surname_suffixes.json")
 
         _namesForms    = names.withAsciiVariants()
         _surnamesForms = (baseSurnames + generateFeminineVariants(baseSurnames)).withAsciiVariants()
@@ -70,6 +87,8 @@ object LookupTables {
         _cityForms     = cities.withAsciiVariants()
         _medForms      = med.withAsciiVariants()
         _citySurnameOverlap = overlap.withAsciiVariants()
+        _surnameRoots    = roots.withAsciiVariants()
+        _surnameSuffixes = suffixes.withAsciiVariants()
 
         // INIT-FIX v1.1: initialized tylko gdy krytyczne pliki załadowane.
         // Street/city/med mogą być puste (degrades gracefully). Names+surnames puste = silnik ślepy.
@@ -124,7 +143,9 @@ object LookupTables {
         med: Set<String> = setOf(
             "szpital", "klinika", "przychodnia", "poradnia", "ambulatorium"
         ),
-        citySurnameOverlap: Set<String> = setOf("góra", "górka", "górny", "róg", "kępa")
+        citySurnameOverlap: Set<String> = setOf("góra", "górka", "górny", "róg", "kępa"),
+        surnameRoots: Set<String> = setOf("pietr", "kowal", "nowak", "malin", "wisni"),
+        surnameSuffixes: Set<String> = setOf("ski", "ska", "owicz", "czyk", "ak", "uk", "ec")
     ) {
         _namesForms    = names
         _surnamesForms = surnames
@@ -132,6 +153,8 @@ object LookupTables {
         _cityForms     = cities
         _medForms      = med
         _citySurnameOverlap = citySurnameOverlap
+        _surnameRoots    = surnameRoots
+        _surnameSuffixes = surnameSuffixes
         _initialized   = true
         resetRegexCache()
     }
@@ -148,12 +171,16 @@ object LookupTables {
         }
         val med      = loadFlatListFromClasspath("medical_facilities.json")
         val overlap  = loadFlatListFromClasspath("city_surname_overlap.json")
+        val roots    = loadFlatListFromClasspath("surname_roots.json")
+        val suffixes = loadFlatListFromClasspath("surname_suffixes.json")
         _namesForms    = names.withAsciiVariants()
         _surnamesForms = (surnames + generateFeminineVariants(surnames)).withAsciiVariants()
         _streetForms   = streets.withAsciiVariants()
         _cityForms     = cities.withAsciiVariants()
         _medForms      = med.withAsciiVariants()
         _citySurnameOverlap = overlap.withAsciiVariants()
+        _surnameRoots    = roots.withAsciiVariants()
+        _surnameSuffixes = suffixes.withAsciiVariants()
         _initialized   = _namesForms.isNotEmpty() && _surnamesForms.isNotEmpty()
         if (_initialized) resetRegexCache()
     }
@@ -188,6 +215,8 @@ object LookupTables {
         _cityForms     = emptySet()
         _medForms      = emptySet()
         _citySurnameOverlap = emptySet()
+        _surnameRoots    = emptySet()
+        _surnameSuffixes = emptySet()
         _initialized   = false
         resetRegexCache()
     }

@@ -728,6 +728,35 @@ internal fun applyContextualBlacklist(
             "$pre$token$suf"
         }
 
+    // 3a — Rdzeń+sufiks nazwiskotwórczy (08.07, pomysł Pawła, zwalidowany na PoliMorf/
+    // Morfologik): łapie nazwiska SPOZA słownika surnamesForms, zbudowane z potwierdzonego
+    // rdzenia (>=5 znaków, potwierdzony w >=3 realnych nazwiskach z rejestru PESEL/GUS,
+    // surname_roots.json) + znanego polskiego sufiksu nazwiskotwórczego (ski/cki/dzki/
+    // owicz/czyk/ak/uk itd., surname_suffixes.json). Walidacja empiryczna 08.07: na 180 921
+    // nowych (spoza rejestru) kombinacji rdzeń+sufiks Morfologik rozpoznał tylko 0,1% jako
+    // rzeczownik pospolity (np. "Chłopak") — stąd isDefinitelyNotPerson (nie tylko
+    // isAdjective) jako strażnik, wyłapuje też tę kategorię, nie tylko przymiotniki.
+    result = Regex("""(?<![A-ZŁŚŹĆŃĄĘÓŻ])([A-ZŁŚŹĆŃĄĘÓŻ][a-ząćęłńóśźż]{4,})(?![a-ząćęłńóśźż])""")
+        .replace(result) { match ->
+            if (TOKEN_RE.containsMatchIn(match.value)) return@replace match.value
+            val word = match.groupValues[1]
+            val lower = word.lowercase()
+            if (LookupTables.surnamesForms.contains(lower)) return@replace match.value  // już złapane wyżej (3a)
+            val suffix = LookupTables.surnameSuffixes.filter { lower.endsWith(it) }.maxByOrNull { it.length }
+                ?: return@replace match.value
+            val root = lower.removeSuffix(suffix)
+            if (root.length < 5 || !LookupTables.surnameRoots.contains(root)) return@replace match.value
+            if (isOnWhiteList(word)) return@replace match.value
+            if (word.lowercase() in OSOBA_DENYLIST) return@replace match.value
+            if (MorfologikHelper.isDefinitelyNotPerson(word, personNameAllowlist())) return@replace match.value
+            val token = assignToken(word, TOKEN_OSOBA)
+            val before = result.getOrElse(match.range.first - 1) { ' ' }
+            val after = result.getOrElse(match.range.last + 1) { ' ' }
+            val pre = if (before.isLetterOrDigit() || before == '_') " " else ""
+            val suf = if (after.isLetterOrDigit() || after == '_') " " else ""
+            "$pre$token$suf"
+        }
+
     // 3a — Samo imię z namesForms (najniższy priorytet — po nazwisku, przed tytułami)
     result = Regex("""(?<![A-ZŁŚŹĆŃĄĘÓŻ])([A-ZŁŚŹĆŃĄĘÓŻ][a-ząćęłńóśźż]{2,})(?![a-ząćęłńóśźż])""")
         .replace(result) { match ->
