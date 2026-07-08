@@ -8,7 +8,9 @@ import org.json.JSONObject
  * LookupTables.kt
  *
  * Ładuje z app/src/main/assets/:
- *   names_inflected.json    — odmienione formy imion (Morfeusz2)
+ *   names_inflected.json    — odmienione formy imion (Morfeusz2). Od 08.07.2026
+ *                             rozszerzone z 199 do ~3610 imion (rejestr PESEL/GUS,
+ *                             próg >=100 wystąpień) — generate_names_full.py.
  *   surnames_top1000.json   — nazwa historyczna (pierwotnie top 1000), od 08.07.2026
  *                             rozszerzone do WSZYSTKICH nazwisk z rejestru PESEL/GUS
  *                             z licznikiem >=100 osób (~39k) + formy żeńskie -ski/-cki/-dzki

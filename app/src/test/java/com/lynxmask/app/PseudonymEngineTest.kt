@@ -293,6 +293,30 @@ class PseudonymEngineTest {
         }
     }
 
+    // BUG-IMIONA-SLOWNIK-199 (zgłoszone przez Pawła 08.07, test stresowy 100 encji —
+    // "Bartłomiej"/"Marianna" niezamaskowane mimo poprawnego zamaskowania sąsiedniego
+    // nazwiska): names_inflected.json miał tylko 199 pozycji, rozszerzone do ~3610
+    // (rejestr PESEL/GUS, próg >=100 wystąpień, ten sam wzorzec co dzisiejsze nazwiska).
+    // Przy okazji znaleziony i naprawiony BUG-LEMMA-LOWERCASE w obu generatorach —
+    // lowercase lematu PRZED morf.generate() gubił większość form (Morfeusz2 przechowuje
+    // lematy nazw własnych z wielkiej litery) — nazwiska 24%->89,8% pełnej odmiany.
+    @Test fun `imiona spoza starego 199-pozycyjnego slownika sa maskowane - diagnostyka`() {
+        LookupTables.resetForTesting()
+        LookupTables.initializeFromClasspath()
+        try {
+            val names = listOf("Bartłomiej", "Marianna", "Małgorzata", "Elżbieta", "Szymon", "Antoni", "Maja")
+            for (name in names) {
+                val r = PseudonymEngine.pseudonymize(name, traceMode = true)
+                val traceDump = r.trace.joinToString("\n") { "  [${it.layer}/${it.rule}] \"${it.matchedText}\" -> ${it.token}" }
+                assertFalse("'$name' samo w linii zostało jawne: ${r.pseudonymizedText}\nTRACE:\n$traceDump",
+                    r.pseudonymizedText.contains(name))
+            }
+        } finally {
+            LookupTables.resetForTesting()
+            LookupTables.initializeForTesting()
+        }
+    }
+
     // Warstwa 2 nazwisk (08.07, pomysł Pawła — rdzeń+sufiks): nazwisko SPOZA słownika
     // surnamesForms, ale zbudowane z potwierdzonego rdzenia + znanego sufiksu, powinno
     // i tak zostać zamaskowane.

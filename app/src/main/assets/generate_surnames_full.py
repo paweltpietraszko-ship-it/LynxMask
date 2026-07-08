@@ -35,12 +35,19 @@ except ImportError:
 
 def get_forms(morf, word: str) -> set:
     """Wszystkie formy fleksyjne slowa przez Morfeusz2 (analyse -> lemma -> generate),
-    ten sam wzorzec co generate_street_forms.py."""
+    ten sam wzorzec co generate_street_forms.py.
+
+    BUG-LEMMA-LOWERCASE (08.07, znaleziony przy generowaniu imion): Morfeusz2
+    przechowuje lematy nazw wlasnych Z WIELKIEJ LITERY ("Bartlomiej", nie
+    "bartlomiej") - morf.generate() na lowercased lemacie czesto zwraca 0 albo
+    1 forme zamiast pelnej odmiany (12x mniej form w probce nazwisk). Lemat
+    NIE MOZE byc lowercased przed generate() - tylko WYNIKOWE formy sa
+    lowercased (orth.lower() ponizej), tak jak w calej reszcie projektu."""
     forms = set()
     lemmas = set()
     for interp in morf.analyse(word):
         triple = interp[2]
-        lemma = triple[1].split(":")[0].lower()
+        lemma = triple[1].split(":")[0]
         lemmas.add(lemma)
     if not lemmas:
         lemmas.add(word)
