@@ -317,6 +317,46 @@ class PseudonymEngineTest {
         }
     }
 
+    // BUG-SLOWNIK-POSPOLITE-SLOWA (zgłoszone przez Pawła 08.07, test stresowy 100 encji —
+    // "Osoba"/"Łączna" błędnie zamaskowane jako OSOBA): oba słowa są DOSŁOWNIE w rozszerzonym
+    // 39k słowniku nazwisk (realne, rzadkie nazwiska z rejestru PESEL). Fix: Warstwa 1
+    // (słownikowa) stosuje Morfologika TYLKO gdy słowo nie ma sufiksu nazwiskotwórczego —
+    // "Osoba"/"Łączna" nie mają (brak kształtu nazwiska), więc są blokowane. "Kowalski" ma
+    // "-ski" (kształt nazwiska), więc NIGDY nie trafia do sprawdzenia Morfologika — musi
+    // dalej się maskować normalnie mimo że Morfologik taguje "kowalski" jako czysty
+    // przymiotnik (bez ochrony sufiksem to by go też zablokowało — stąd dwa osobne testy).
+    @Test fun `pospolite slowo bedace tez rzadkim nazwiskiem w slowniku nie jest maskowane`() {
+        LookupTables.resetForTesting()
+        LookupTables.initializeForTesting(
+            surnames = setOf("osoba", "kowalski", "kowalskiego"),
+            surnameSuffixes = setOf("ski")
+        )
+        try {
+            val r = pseudonymize("Osoba reprezentująca spółkę złożyła podpis.")
+            assertFalse("'Osoba' (pospolite słowo) nie powinno być zamaskowane jako OSOBA: ${r.pseudonymizedText}",
+                r.tokenMap.values.any { it.contains("Osoba") })
+        } finally {
+            LookupTables.resetForTesting()
+            LookupTables.initializeForTesting()
+        }
+    }
+
+    @Test fun `prawdziwe nazwisko rodziny -ski w slowniku nadal jest maskowane mimo tagu przymiotnika`() {
+        LookupTables.resetForTesting()
+        LookupTables.initializeForTesting(
+            surnames = setOf("osoba", "kowalski", "kowalskiego"),
+            surnameSuffixes = setOf("ski")
+        )
+        try {
+            val r = pseudonymize("Dokument podpisał Kowalski osobiście.")
+            assertTrue("'Kowalski' (prawdziwe nazwisko, sufiks -ski) powinno być zamaskowane: ${r.pseudonymizedText}",
+                r.tokenMap.values.any { it.contains("Kowalski") })
+        } finally {
+            LookupTables.resetForTesting()
+            LookupTables.initializeForTesting()
+        }
+    }
+
     // Warstwa 2 nazwisk (08.07, pomysł Pawła — rdzeń+sufiks): nazwisko SPOZA słownika
     // surnamesForms, ale zbudowane z potwierdzonego rdzenia + znanego sufiksu, powinno
     // i tak zostać zamaskowane.

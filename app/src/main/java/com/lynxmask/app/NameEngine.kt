@@ -713,6 +713,20 @@ internal fun applyContextualBlacklist(
     // BUG-ZIELONAGORA-FIX (04.07, diagnoza Cursor): pre/suf jak w AnchorEngine/ADDRESS —
     // obrona na wypadek gdyby jakiś inny krok potoku skleił to słowo z sąsiednim bez spacji
     // (root cause tego konkretnego przypadku było OCR_STREET_MIDSPACE, naprawione osobno).
+    // BUG-SLOWNIK-POSPOLITE-SLOWA (zgłoszone przez Pawła 08.07, test stresowy 100 encji —
+    // "Osoba reprezentująca"/"Łączna kwota" błędnie maskowane jako OSOBA): rozszerzenie
+    // słownika nazwisk 1000->39k (dzisiejsza sesja) wciągnęło z rejestru PESEL sporo
+    // rzadkich, ale PRAWDZIWYCH nazwisk identycznych z pospolitymi polskimi słowami
+    // ("Osoba", "Łączna" — realne, rzadkie nazwiska).
+    // UWAGA: isDefinitelyNotPerson(word, personNameAllowlist()) TU NIE DZIAŁA — allowlist
+    // zawiera surnamesForms, a `word` już jest potwierdzone W surnamesForms (warunek wyżej),
+    // więc sprawdzenie zawsze zwróciłoby false (no-op). Samo isDefinitelyNotPerson(word) BEZ
+    // allowlist też nie działa — zablokowałoby PRAWDZIWE nazwiska rodziny "-ski/-cki" (Morfologik
+    // taguje je jako czysty przymiotnik, np. "Kowalski" = same tagi "adj"). Fix: stosuj
+    // Morfologika TYLKO gdy słowo NIE pasuje do żadnego znanego sufiksu nazwiskotwórczego
+    // (surname_suffixes.json, ten sam co Warstwa 2 rdzeń+sufiks) — "Osoba"/"Łączna" nie mają
+    // takiego sufiksu (brak sygnału kształtu nazwiska), "Kowalski"/"Nowak" mają ("-ski"/"-ak"),
+    // więc zostają chronione i nigdy nie trafiają do sprawdzenia Morfologika.
     result = Regex("""(?<![A-ZŁŚŹĆŃĄĘÓŻ])([A-ZŁŚŹĆŃĄĘÓŻ][a-ząćęłńóśźż]{3,})(?![a-ząćęłńóśźż])""")
         .replace(result) { match ->
             if (TOKEN_RE.containsMatchIn(match.value)) return@replace match.value
@@ -720,6 +734,9 @@ internal fun applyContextualBlacklist(
             if (!LookupTables.surnamesForms.contains(word.lowercase())) return@replace match.value
             if (isOnWhiteList(word)) return@replace match.value
             if (word.lowercase() in OSOBA_DENYLIST) return@replace match.value
+            val lower = word.lowercase()
+            val hasSurnameShape = LookupTables.surnameSuffixes.any { lower.endsWith(it) }
+            if (!hasSurnameShape && MorfologikHelper.isDefinitelyNotPerson(word)) return@replace match.value
             val token = assignToken(word, TOKEN_OSOBA)
             val before = result.getOrElse(match.range.first - 1) { ' ' }
             val after = result.getOrElse(match.range.last + 1) { ' ' }
