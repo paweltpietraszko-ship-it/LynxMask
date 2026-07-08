@@ -160,10 +160,18 @@ internal fun runOutputGuard(
     // którego Morfologik W OGÓLE nie zna (brak jakiegokolwiek taga) — nie jest to zwykłe
     // polskie słowo, więc prawdopodobnie nazwa własna (nazwisko, rzadziej firma/marka).
     // Świadomie SZEROKO — Guard tylko ostrzega, nie maskuje (ta sama zasada co
-    // MIASTO_NIEZAMASKOWANE wyżej). Nie duplikuje: pomija słowa już będące miastem/ulicą
-    // (mają własną regułę) i linie z już istniejącym tokenem OSOBA_NNN.
+    // MIASTO_NIEZAMASKOWANE wyżej). Pomija słowa już będące miastem/ulicą/imieniem/
+    // nazwiskiem ze słownika (mają własną regułę/są już zamaskowane).
+    // BUG-ZIELNSKI-LINIA-FIX (08.07, znalezione przez Pawła — literówka "Zielński" w liście
+    // wielu nazwisk na jednej linii NIE była flagowana): pierwotna wersja pomijała całą
+    // LINIĘ jeśli gdziekolwiek na niej był już token OSOBA_NNN — założenie było błędne.
+    // candidateRe dopasowuje TYLKO tekst spoza tokenów (token to same wielkie litery +
+    // cyfry, nie pasuje do wzorca "Wielka+małe"), więc każde dopasowanie jest z definicji
+    // JESZCZE niezamaskowanym słowem — nie ma ryzyka duplikatu z sąsiednim OSOBA_NNN. Lista
+    // "Kowalski, Zielński, Nowak" na jednej linii miała 2 prawdziwe nazwiska zamaskowane
+    // (token) i literówkę pomiędzy nimi — sprawdzenie "czy linia ma token" tłumiło JEDYNY
+    // przypadek który miał być złapany, bo linia i tak miała inne, poprawne tokeny.
     run {
-        val osobaTokenRe = Regex("""\bOSOBA_\d{3}\b""")
         val candidateRe = Regex(
             """$WORD_START_UNICODE([A-ZŁŚŹĆŃĄĘÓŻ][a-ząćęłńóśźż]{3,})$WORD_END_UNICODE"""
         )
@@ -178,10 +186,6 @@ internal fun runOutputGuard(
                 if (LookupTables.surnamesForms.contains(lower)) return@forEach
             }
             if (MorfologikHelper.tags(word).isNotEmpty()) return@forEach  // znane słowo — nie flaguj
-            val lineStart = pseudonymizedText.lastIndexOf('\n', m.range.first).let { if (it < 0) 0 else it + 1 }
-            val lineEnd = pseudonymizedText.indexOf('\n', m.range.last).let { if (it < 0) pseudonymizedText.length else it }
-            val line = pseudonymizedText.substring(lineStart, lineEnd)
-            if (osobaTokenRe.containsMatchIn(line)) return@forEach
             hits += GuardHit("NAZWISKO_NIEROZPOZNANE", "YELLOW", word, m.range.first, m.range.first + word.length)
         }
     }

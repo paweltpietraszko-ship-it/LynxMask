@@ -397,9 +397,23 @@ class OutputGuardRedesignFpTpTest {
         assertFalse(hasLabel(yellow(guard("Dokument podpisał Kowalski osobiście.")), "NAZWISKO_NIEROZPOZNANE"))
     }
 
-    @Test fun nierozpoznaneSlowoWLiniiZIstniejacymTokenemOsobaNieFlagowanePonownie() {
+    // BUG-ZIELNSKI-LINIA-FIX (08.07): odwrócenie poprzedniego testu. Znaleziono przez Pawła:
+    // literówka "Zielński" w liście wielu poprawnych nazwisk na jednej linii NIE była
+    // flagowana, bo linia miała już inne tokeny OSOBA_NNN. candidateRe z definicji nie
+    // dopasowuje już-zamaskowanego tekstu (token to WIELKIE_LITERY, nie pasuje do wzorca
+    // Wielka+małe), więc obecność INNEGO tokenu OSOBA_NNN na tej samej linii nie jest
+    // dowodem że TO KONKRETNE słowo jest już obsłużone.
+    @Test fun nierozpoznaneSlowoWLiniiZIstniejacymTokenemOsobaNadalFlagowane() {
         val hits = guard("Zleceniobiorca: OSOBA_001, świadek: Ablamowski.")
-        assertFalse("Linia z już istniejącym tokenem OSOBA_NNN nie powinna dostać dodatkowego ostrzeżenia",
+        assertTrue("Nierozpoznane słowo powinno być flagowane nawet gdy linia ma już inny token OSOBA_NNN",
+            hasLabel(yellow(hits), "NAZWISKO_NIEROZPOZNANE"))
+    }
+
+    @Test fun literowkaWSrodkuListyPoprawnychNazwiskJestFlagowana() {
+        // Dokładny przypadek Pawła 08.07: lista wielu poprawnych, zamaskowanych nazwisk
+        // (tokeny OSOBA_NNN) z jedną literówką ("Zielński" zamiast "Zieliński") pomiędzy nimi.
+        val hits = guard("OSOBA_020, OSOBA_021, Zielński, OSOBA_022, OSOBA_023")
+        assertTrue("Literówka pomiędzy poprawnie zamaskowanymi nazwiskami powinna być złapana",
             hasLabel(yellow(hits), "NAZWISKO_NIEROZPOZNANE"))
     }
 }
