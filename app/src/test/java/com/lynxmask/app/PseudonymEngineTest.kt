@@ -2710,4 +2710,54 @@ class PseudonymEngineTest {
         assertTokenExists(r, TOKEN_OSOBA)
         assertNotInOutput(r, "Góra")
     }
+
+    // ═════════════════════════════════════════════════════════════════════
+    // DIAGNOSTYKA (08.07, test stresowy 100 encji Pawła) — trzy przypadki
+    // wymagające traceMode zamiast zgadywania: VIN niezamaskowany, zniekształcony
+    // token dla nazwiska złożonego, znikające słowa/akapity po tokenach NUMER.
+    // ═════════════════════════════════════════════════════════════════════
+
+    @Test fun `VIN niezamaskowany - diagnostyka`() {
+        val r = PseudonymEngine.pseudonymize(
+            "Numer rejestracyjny pojazdu zajętego tytułem zabezpieczenia: WR 4471AK,\n" +
+            "nr VIN WVWZZZ1KZAW123456.",
+            traceMode = true
+        )
+        val traceDump = r.trace.joinToString("\n") { "  [${it.layer}/${it.rule}] \"${it.matchedText}\" -> ${it.token}" }
+        assertFalse("VIN zostało jawne: ${r.pseudonymizedText}\nTRACE:\n$traceDump",
+            r.pseudonymizedText.contains("WVWZZZ1KZAW123456"))
+    }
+
+    @Test fun `nazwisko zlozone z myslnikiem daje znieksztalcony token - diagnostyka`() {
+        LookupTables.resetForTesting()
+        LookupTables.initializeForTesting(
+            surnames = setOf(
+                "rutkowska", "rutkowskiej", "rutkowską",
+                "bień", "bienia", "bieniowi", "bieniem", "bieniu"
+            )
+        )
+        try {
+            val r = PseudonymEngine.pseudonymize(
+                "Sprawę nadzoruje sędzia Katarzyna Rutkowska-Bień, Sąd Rejonowy.",
+                traceMode = true
+            )
+            val traceDump = r.trace.joinToString("\n") { "  [${it.layer}/${it.rule}] \"${it.matchedText}\" -> ${it.token}" }
+            assertFalse("Token wygląda na zniekształcony (podwójny podkreślnik z cyframi): ${r.pseudonymizedText}\nTRACE:\n$traceDump",
+                Regex("""OSOBA_\d{3}_\d{3}""").containsMatchIn(r.pseudonymizedText))
+        } finally {
+            LookupTables.resetForTesting()
+            LookupTables.initializeForTesting()
+        }
+    }
+
+    @Test fun `slowo Numer znika po tokenie NUMER na poczatku nowego akapitu - diagnostyka`() {
+        val r = PseudonymEngine.pseudonymize(
+            "rachunek IBAN PL44 1240 5497 1111 0000 4686 8235.\n\n" +
+            "Numer działki ewidencyjnej stanowiącej zabezpieczenie: 77590000.0011.3706/8",
+            traceMode = true
+        )
+        val traceDump = r.trace.joinToString("\n") { "  [${it.layer}/${it.rule}] \"${it.matchedText}\" -> ${it.token}" }
+        assertTrue("Słowo 'Numer' zniknęło z wyniku: ${r.pseudonymizedText}\nTRACE:\n$traceDump",
+            r.pseudonymizedText.contains("Numer"))
+    }
 }
