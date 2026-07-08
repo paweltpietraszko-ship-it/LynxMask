@@ -8,13 +8,30 @@
 
 ---
 
-## PRIORYTET NASTĘPNEJ SESJI — sprawdzić wyniki benchmarku 08.07 (fresh+stały+v2)
+## PRIORYTET NASTĘPNEJ SESJI — przetestować 3-warstwowy system nazwisk (commit 735fea6)
 
-Paweł odpalił benchmark PO wszystkich fixach z 08.07 (commit `1b0d7b4`), porównując z
-baseline z rana tego samego dnia. Zacznij od `benchmark_results/fresh/2026-07-08_*`,
-`staly/2026-07-08_*`, `v2/2026-07-08_*` (najnowsze katalogi) — sprawdź KWOTA recall
-(oczekiwana poprawa: cross-newline fix + A.9c/A.9d + O-run normalizer) i czy któryś z
-33 fixów w commicie nie wprowadził regresu gdzie indziej (NUMER, ADRES, OSOBA).
+Wdrożone i scommitowane 08.07 wieczór PODCZAS gdy Paweł był offline (dał autonomię:
+"zaczynaj, możesz pracować beze mnie") — **jeszcze nieprzetestowane na telefonie ani
+benchmarku**. Zacznij tu następną sesję. Szczegóły: memory
+`project_surname_3layer_system_2026-07-08.md`. Skrót:
+- Słownik nazwisk 1000 → 39 318 (rejestr PESEL/GUS, próg ≥100 wystąpień).
+- Nowa reguła NameEngine: rdzeń (≥5 zn., potwierdzony w rejestrze) + znany sufiks
+  (ski/cki/owicz/czyk itd.) → łapie nazwiska SPOZA słownika. Zwalidowane na realnym
+  Morfologik przed wdrożeniem (0,1% FP na 180k testowych kombinacji).
+- Guard `NAZWISKO_NIEROZPOZNANE` — YELLOW dla nierozpoznanego przez Morfologik słowa
+  z wielkiej litery, ostatnia siatka.
+- Efekt uboczny: "Kowaliński" (Zadanie C z briefu Cursora 08.07) już działa, bez
+  osobnej sesji.
+- **Do zrobienia:** test ręczny na telefonie + benchmark (oczekiwana poprawa recall
+  OSOBA dla "samotnych nazwisk"), sprawdzić czy większy słownik (3MB+) nie spowalnia
+  inicjalizacji na słabszym telefonie.
+
+## ZAMKNIĘTE 08.07 — sprawdzony benchmark po fixach KWOTA/`\b` (commit 1b0d7b4)
+
+Porównano `benchmark_results/fresh/staly/v2` z 08.07 rano vs po fixach — recall bez
+zmian (identyczne liczby wykrytych/pominiętych encji), spadek precyzji (ANCHOR FP)
+to znany, zaakceptowany koszt A.9c/A.9d. Przy okazji znaleziony i naprawiony
+pre-existing bug: A.7 (data urodzenia) zjadała słowo "PESEL" przy OCR-rozbitej dacie.
 
 ## ZAMKNIĘTE 08.07 — `\b` diakrytyki + cross-newline + KWOTA bez waluty (commit 1b0d7b4)
 
