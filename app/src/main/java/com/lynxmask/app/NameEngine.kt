@@ -727,6 +727,14 @@ internal fun applyContextualBlacklist(
     // (surname_suffixes.json, ten sam co Warstwa 2 rdzeń+sufiks) — "Osoba"/"Łączna" nie mają
     // takiego sufiksu (brak sygnału kształtu nazwiska), "Kowalski"/"Nowak" mają ("-ski"/"-ak"),
     // więc zostają chronione i nigdy nie trafiają do sprawdzenia Morfologika.
+    // REGRESJA-GORA-FIX (08.07, złapane testem BUG-GORA-OSOBA przed commitem): "Góra" ma
+    // TEN SAM problem co "Osoba" (pospolite słowo "góra"=góra geograficzna, brak sufiksu
+    // nazwiskotwórczego, Morfologik tag "subst") — ale to jawnie przetestowane, zamierzone
+    // zachowanie (samo "Góra" bez kontekstu miasta MA być maskowane jako OSOBA). citySurnameOverlap
+    // (44+ słów: góra/górka/górny/róg/kępa...) to już istniejąca lista słów-kolizji miasto/nazwisko
+    // uznanych za "ważne, chronione" — dodatkowy wyjątek: słowa z tej listy NIGDY nie trafiają
+    // do sprawdzenia Morfologika (zawsze maskowane jak dotychczas), tylko NOWE kolizje spoza niej
+    // ("Osoba", "Łączna") są nim filtrowane.
     result = Regex("""(?<![A-ZŁŚŹĆŃĄĘÓŻ])([A-ZŁŚŹĆŃĄĘÓŻ][a-ząćęłńóśźż]{3,})(?![a-ząćęłńóśźż])""")
         .replace(result) { match ->
             if (TOKEN_RE.containsMatchIn(match.value)) return@replace match.value
@@ -736,7 +744,8 @@ internal fun applyContextualBlacklist(
             if (word.lowercase() in OSOBA_DENYLIST) return@replace match.value
             val lower = word.lowercase()
             val hasSurnameShape = LookupTables.surnameSuffixes.any { lower.endsWith(it) }
-            if (!hasSurnameShape && MorfologikHelper.isDefinitelyNotPerson(word)) return@replace match.value
+            val isProtectedOverlap = LookupTables.citySurnameOverlap.contains(lower)
+            if (!hasSurnameShape && !isProtectedOverlap && MorfologikHelper.isDefinitelyNotPerson(word)) return@replace match.value
             val token = assignToken(word, TOKEN_OSOBA)
             val before = result.getOrElse(match.range.first - 1) { ' ' }
             val after = result.getOrElse(match.range.last + 1) { ' ' }
