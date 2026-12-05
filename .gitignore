@@ -26,3 +26,7 @@ tools/ULIC_Adresowy.csv
 .externalNativeBuild
 .cxx
 local.properties
+
+# Python cache
+__pycache__/
+*.pyc
