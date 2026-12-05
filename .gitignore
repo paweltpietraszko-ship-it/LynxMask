@@ -30,3 +30,6 @@ local.properties
 # Python cache
 __pycache__/
 *.pyc
+
+# Wynik run_benchmark_v2.bat — generowany od nowa przy każdym uruchomieniu
+dataset_v2_run/
